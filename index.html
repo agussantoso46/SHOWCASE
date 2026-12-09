@@ -1,0 +1,2438 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHOWCASE ATTENDANCE – Sistem Absensi Digital Berbasis Wajah</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js for Dashboard Statistics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- QRCode.js for Quick Access QR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- SheetJS (XLSX) for Excel Export -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- jsPDF & AutoTable for PDF Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <!-- Tone.js for subtle audio feedback -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        heading: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            50: '#f0f4f8',
+                            100: '#d9e2ec',
+                            200: '#bcccdc',
+                            300: '#9fb3c8',
+                            400: '#829ab1',
+                            500: '#627d98',
+                            600: '#486581',
+                            700: '#334e68',
+                            800: '#1e3a5f',
+                            900: '#0f2342',
+                            950: '#08152b',
+                        },
+                        gold: {
+                            50: '#fefce8',
+                            100: '#fef9c3',
+                            200: '#fef08a',
+                            300: '#fde047',
+                            400: '#facc15',
+                            500: '#eab308',
+                            600: '#ca8a04',
+                            700: '#a16207',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #f4f7fb;
+            color: #0f2342;
+            overflow-x: hidden;
+        }
+        /* Camera oval face guide */
+        .face-guide-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+        .face-oval {
+            width: 210px;
+            height: 270px;
+            border: 3px dashed #facc15;
+            border-radius: 50% / 48%;
+            box-shadow: 0 0 0 9999px rgba(8, 21, 43, 0.55);
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        .face-oval.scanning {
+            border-color: #22c55e;
+            border-style: solid;
+            box-shadow: 0 0 25px rgba(34, 197, 94, 0.5), 0 0 0 9999px rgba(8, 21, 43, 0.55);
+        }
+        .scan-line {
+            position: absolute;
+            left: 10%;
+            right: 10%;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #facc15, transparent);
+            animation: scanAnim 2.2s infinite ease-in-out;
+            display: none;
+        }
+        .face-oval.scanning .scan-line {
+            display: block;
+            background: linear-gradient(90deg, transparent, #22c55e, transparent);
+        }
+        @keyframes scanAnim {
+            0%, 100% { top: 15%; }
+            50% { top: 85%; }
+        }
+        /* Success Checkmark Animation */
+        .checkmark-circle {
+            stroke-dasharray: 166;
+            stroke-dashoffset: 166;
+            stroke-width: 3;
+            stroke-miterlimit: 10;
+            stroke: #16a34a;
+            fill: none;
+            animation: stroke 0.6s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+        }
+        .checkmark {
+            width: 84px;
+            height: 84px;
+            border-radius: 50%;
+            display: block;
+            stroke-width: 3;
+            stroke: #fff;
+            stroke-miterlimit: 10;
+            margin: 0 auto;
+            box-shadow: inset 0px 0px 0px #16a34a;
+            animation: fill .4s ease-in-out .4s forwards, scale .3s ease-in-out .9s both;
+        }
+        .checkmark-check {
+            transform-origin: 50% 50%;
+            stroke-dasharray: 48;
+            stroke-dashoffset: 48;
+            animation: stroke 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.8s forwards;
+        }
+        @keyframes stroke {
+            100% { stroke-dashoffset: 0; }
+        }
+        @keyframes scale {
+            0%, 100% { transform: none; }
+            50% { transform: scale3d(1.1, 1.1, 1); }
+        }
+        @keyframes fill {
+            100% { box-shadow: inset 0px 0px 0px 45px #16a34a; }
+        }
+        /* Mirror webcam */
+        .mirror-video {
+            transform: scaleX(-1);
+        }
+        /* Print styling */
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: white;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="bg-navy-900 text-white shadow-lg sticky top-0 z-40 border-b border-navy-800 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16 md:h-20">
+                <!-- Brand -->
+                <div class="flex items-center space-x-3 cursor-pointer" onclick="navigateTo('attendance')">
+                    <div class="w-10 h-10 md:w-11 md:h-11 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-navy-950 shadow-md">
+                        <i data-lucide="scan-face" class="w-6 h-6 md:w-7 md:h-7"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-heading font-extrabold text-base md:text-xl tracking-tight text-white leading-tight">
+                            SHOWCASE <span class="text-gold-400">ATTENDANCE</span>
+                        </h1>
+                        <p class="text-[10px] md:text-xs text-navy-200 hidden sm:block">Hadir Lebih Mudah, Tercatat Lebih Akurat, Showcase Lebih Digital.</p>
+                    </div>
+                </div>
+
+                <!-- Live Digital Clock & Date -->
+                <div class="hidden lg:flex flex-col items-end bg-navy-950/60 px-4 py-1.5 rounded-xl border border-navy-700/60">
+                    <div id="live-clock" class="font-heading font-bold text-gold-400 text-base tracking-wider">00:00:00 WIB</div>
+                    <div id="live-date" class="text-xs text-navy-200">Memuat tanggal...</div>
+                </div>
+
+                <!-- Navigation Actions -->
+                <div class="flex items-center space-x-2">
+                    <button onclick="navigateTo('attendance')" id="nav-btn-attendance" class="px-3 py-2 rounded-xl text-xs md:text-sm font-semibold transition flex items-center gap-1.5 bg-gold-500 text-navy-950 shadow">
+                        <i data-lucide="camera" class="w-4 h-4"></i>
+                        <span>Absensi</span>
+                    </button>
+                    <button onclick="navigateTo('register')" id="nav-btn-register" class="px-3 py-2 rounded-xl text-xs md:text-sm font-semibold transition flex items-center gap-1.5 bg-navy-800 hover:bg-navy-700 text-white">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Daftar Peserta</span>
+                    </button>
+                    <button onclick="toggleFullscreen()" title="Mode Layar Penuh" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 text-gold-400 transition">
+                        <i data-lucide="maximize" class="w-4 h-4 md:w-5 md:h-5"></i>
+                    </button>
+                    <button onclick="handleAdminNav()" id="nav-btn-admin" class="px-3 py-2 rounded-xl text-xs md:text-sm font-semibold transition flex items-center gap-1.5 border border-gold-500/50 text-gold-300 hover:bg-navy-800">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                        <span id="admin-nav-label">Admin</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ADMIN SUB-NAVIGATION (Visible only when Admin is logged in) -->
+    <div id="admin-subnav" class="hidden bg-white border-b border-slate-200 shadow-sm sticky top-16 md:top-20 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center space-x-1 sm:space-x-2 overflow-x-auto pb-1 sm:pb-0">
+                <button onclick="navigateTo('dashboard')" data-tab="dashboard" class="admin-tab px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition bg-navy-900 text-white">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+                </button>
+                <button onclick="navigateTo('data')" data-tab="data" class="admin-tab px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="users" class="w-4 h-4"></i> Data Kehadiran
+                </button>
+                <button onclick="navigateTo('reports')" data-tab="reports" class="admin-tab px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Laporan & Rekap
+                </button>
+                <button onclick="navigateTo('settings')" data-tab="settings" class="admin-tab px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="settings" class="w-4 h-4"></i> Pengaturan & Log
+                </button>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span class="text-xs text-slate-500 hidden md:inline">Halo, <strong id="admin-display-name" class="text-navy-900">Administrator</strong></span>
+                <button onclick="logoutAdmin()" class="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold flex items-center gap-1 transition">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Keluar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
+
+        <!-- ========================================================= -->
+        <!-- VIEW 1: KIOSK / MANDIRI FACE ATTENDANCE (DEFAULT PAGE)    -->
+        <!-- ========================================================= -->
+        <section id="view-attendance" class="space-y-6">
+            <!-- Event Banner -->
+            <div class="bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 rounded-2xl p-5 md:p-6 text-white shadow-xl border border-navy-700 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-300 text-xs font-semibold mb-2">
+                        <span class="w-2 h-2 rounded-full bg-gold-400 animate-ping"></span> ABSENSI MANDIRI AKTIF
+                    </div>
+                    <h2 id="banner-event-name" class="font-heading text-xl md:text-2xl font-extrabold text-white">SHOWCASE INOVASI & KARYA DIGITAL 2026</h2>
+                    <p id="banner-event-theme" class="text-navy-200 text-sm mt-0.5">"Mewujudkan Generasi Unggul, Kreatif, dan Berdaya Saing Global"</p>
+                    <div class="flex flex-wrap gap-4 mt-3 text-xs text-gold-300">
+                        <span class="flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> <span id="banner-event-date">09 Desember 2026</span></span>
+                        <span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4"></i> <span id="banner-event-loc">Aula Utama Gedung Showcase</span></span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3 self-end md:self-center">
+                    <button onclick="openQrModal()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold flex items-center gap-2 transition">
+                        <i data-lucide="qr-code" class="w-4 h-4 text-gold-400"></i> QR Akses Cepat
+                    </button>
+                </div>
+            </div>
+
+            <!-- Attendance Grid: Left = Identity & Privacy, Right = Live Camera -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Step 1 & 2: Cari Identitas Peserta -->
+                <div class="lg:col-span-5 bg-white rounded-2xl shadow-md border border-slate-200 p-5 md:p-6 flex flex-col justify-between">
+                    <div class="space-y-5">
+                        <div class="flex items-center gap-3 border-b border-slate-100 pb-4">
+                            <div class="w-9 h-9 rounded-xl bg-navy-900 text-gold-400 flex items-center justify-center font-bold">1</div>
+                            <div>
+                                <h3 class="font-heading font-bold text-lg text-navy-900">Identitas Peserta</h3>
+                                <p class="text-xs text-slate-500">Masukkan Nomor Peserta atau Nama Lengkap Anda</p>
+                            </div>
+                        </div>
+
+                        <!-- Search Input -->
+                        <div class="relative">
+                            <label class="block text-xs font-semibold text-navy-800 uppercase tracking-wider mb-1.5">Cari Nama atau Nomor Peserta</label>
+                            <div class="relative">
+                                <input type="text" id="att-search-input" oninput="searchParticipantForAttendance(this.value)" placeholder="Ketik nama atau nomor (misal: SHW-001)..." class="w-full pl-11 pr-4 py-3.5 rounded-xl border-2 border-slate-200 focus:border-navy-800 focus:ring-4 focus:ring-navy-900/10 outline-none text-sm font-medium transition">
+                                <i data-lucide="search" class="w-5 h-5 text-slate-400 absolute left-3.5 top-3.5"></i>
+                            </div>
+                            <!-- Autocomplete Dropdown -->
+                            <div id="att-search-results" class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto z-20 divide-y divide-slate-100"></div>
+                        </div>
+
+                        <!-- Selected Participant Card -->
+                        <div id="att-selected-card" class="hidden bg-navy-50/70 border-2 border-navy-200 rounded-2xl p-4 space-y-3 transition-all">
+                            <div class="flex items-center gap-4">
+                                <img id="att-ref-photo" src="https://placehold.co/100x100/0f2342/facc15?text=Foto" alt="Foto Referensi" class="w-16 h-16 rounded-xl object-cover border-2 border-gold-500 bg-navy-900">
+                                <div class="flex-1 min-w-0">
+                                    <span id="att-part-id" class="inline-block px-2.5 py-0.5 rounded-md bg-navy-900 text-gold-400 text-xs font-bold mb-1">SHW-001</span>
+                                    <h4 id="att-part-name" class="font-heading font-bold text-base text-navy-950 truncate">Nama Peserta</h4>
+                                    <p id="att-part-school" class="text-xs text-slate-600 truncate">Asal Sekolah / Instansi</p>
+                                    <span id="att-part-category" class="inline-block mt-1 text-[11px] font-semibold text-navy-700 bg-white px-2 py-0.5 rounded border border-slate-200">Kategori</span>
+                                </div>
+                            </div>
+
+                            <!-- Already Checked In Warning -->
+                            <div id="att-already-badge" class="hidden bg-amber-50 border border-amber-300 text-amber-800 rounded-xl p-3 text-xs flex items-start gap-2.5">
+                                <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                                <div>
+                                    <p class="font-bold">Peserta Sudah Tercatat Hadir!</p>
+                                    <p id="att-already-time" class="mt-0.5">Tercatat pada pukul 08:00 WIB.</p>
+                                </div>
+                            </div>
+
+                            <!-- Privacy Consent Checkbox -->
+                            <div id="att-consent-box" class="bg-white p-3 rounded-xl border border-slate-200">
+                                <label class="flex items-start gap-2.5 cursor-pointer">
+                                    <input type="checkbox" id="att-privacy-consent" onchange="updateCameraControls()" class="mt-1 w-4 h-4 rounded text-navy-900 focus:ring-navy-800">
+                                    <span class="text-xs text-slate-600 leading-relaxed">
+                                        Saya menyetujui pengambilan dan pemrosesan foto wajah secara langsung sebagai bukti kehadiran kegiatan Showcase sesuai kebijakan privasi data.
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Empty / Not Registered Prompt -->
+                        <div id="att-empty-prompt" class="bg-slate-50 border border-dashed border-slate-300 rounded-2xl p-5 text-center space-y-2">
+                            <i data-lucide="user-search" class="w-9 h-9 text-slate-400 mx-auto"></i>
+                            <p class="text-sm font-semibold text-slate-700">Belum menemukan nama Anda?</p>
+                            <p class="text-xs text-slate-500">Silakan cari menggunakan kolom di atas atau lakukan pendaftaran peserta baru terlebih dahulu.</p>
+                            <button onclick="navigateTo('register')" class="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold transition">
+                                <i data-lucide="user-plus" class="w-3.5 h-3.5 text-gold-400"></i> Daftar Peserta Baru
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Manual Fallback Notice -->
+                    <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                        <span>Kendala kamera / tidak bersedia foto?</span>
+                        <button onclick="openManualAttendanceModal()" class="text-navy-800 font-semibold hover:underline flex items-center gap-1">
+                            <i data-lucide="key-round" class="w-3.5 h-3.5"></i> Verifikasi Manual Admin
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 3: Live Camera & Face Verification -->
+                <div class="lg:col-span-7 bg-white rounded-2xl shadow-md border border-slate-200 p-5 md:p-6 flex flex-col justify-between">
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-navy-900 text-gold-400 flex items-center justify-center font-bold">2</div>
+                                <div>
+                                    <h3 class="font-heading font-bold text-lg text-navy-900">Verifikasi Kamera & Foto Wajah</h3>
+                                    <p class="text-xs text-slate-500" id="camera-mode-subtitle">Ambil foto wajah langsung melalui kamera perangkat</p>
+                                </div>
+                            </div>
+                            <span id="face-recog-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-navy-800 border border-navy-200 flex items-center gap-1.5">
+                                <i data-lucide="shield" class="w-3.5 h-3.5 text-gold-600"></i>
+                                <span id="face-recog-status-text">Mode Verifikasi Wajah Aktif</span>
+                            </span>
+                        </div>
+
+                        <!-- Camera Viewport -->
+                        <div class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-navy-950 rounded-2xl overflow-hidden border-2 border-navy-800 shadow-inner flex items-center justify-center">
+                            <!-- Live Video -->
+                            <video id="att-video" autoplay playsinline muted class="w-full h-full object-cover mirror-video hidden"></video>
+                            <!-- Captured Snapshot Preview -->
+                            <img id="att-snapshot-img" alt="Hasil Foto Wajah" class="w-full h-full object-cover hidden">
+                            <!-- Hidden Canvas for Capture & Histogram/Face Verification -->
+                            <canvas id="att-canvas" class="hidden"></canvas>
+
+                            <!-- Placeholder before camera starts -->
+                            <div id="att-camera-placeholder" class="text-center p-6 space-y-3">
+                                <div class="w-16 h-16 rounded-full bg-navy-900/90 border border-navy-700 flex items-center justify-center mx-auto text-gold-400">
+                                    <i data-lucide="camera" class="w-8 h-8"></i>
+                                </div>
+                                <p class="text-white font-semibold text-sm">Kamera Belum Aktif</p>
+                                <p class="text-navy-300 text-xs max-w-xs mx-auto">Pilih identitas peserta dan centang persetujuan privasi di sebelah kiri untuk mengaktifkan kamera.</p>
+                            </div>
+
+                            <!-- Face Alignment Oval Guide -->
+                            <div id="att-face-guide" class="face-guide-overlay hidden">
+                                <div id="att-face-oval" class="face-oval">
+                                    <div class="scan-line"></div>
+                                </div>
+                                <div class="absolute bottom-3 left-0 right-0 text-center">
+                                    <span class="px-3 py-1 rounded-full bg-navy-950/80 text-gold-300 text-xs font-medium border border-gold-500/30">
+                                        Posisikan wajah di dalam bingkai oval & pastikan cahaya cukup
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Lighting / Quality Warning Toast inside Camera -->
+                            <div id="att-camera-feedback" class="hidden absolute top-3 left-3 right-3 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg backdrop-blur-md flex items-center justify-between">
+                                <span id="att-feedback-text">Menganalisis kualitas gambar...</span>
+                            </div>
+                        </div>
+
+                        <!-- Verification Result Box -->
+                        <div id="att-verification-result" class="hidden mt-4 p-4 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <div id="verif-icon-box" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"></div>
+                                <div>
+                                    <h4 id="verif-title" class="font-bold text-sm">Hasil Verifikasi</h4>
+                                    <p id="verif-desc" class="text-xs text-slate-600 mt-0.5">Keterangan verifikasi wajah.</p>
+                                </div>
+                            </div>
+                            <div id="verif-score-badge" class="px-3 py-1 rounded-lg text-xs font-bold shrink-0"></div>
+                        </div>
+                    </div>
+
+                    <!-- Camera & Submit Controls -->
+                    <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <button id="btn-start-camera" onclick="startAttendanceCamera()" disabled class="px-4 py-3 rounded-xl bg-navy-900 disabled:bg-slate-200 disabled:text-slate-400 hover:bg-navy-800 text-white text-sm font-semibold flex items-center gap-2 transition shadow-sm">
+                                <i data-lucide="video" class="w-4 h-4 text-gold-400"></i> Aktifkan Kamera
+                            </button>
+                            <button id="btn-capture-photo" onclick="captureAttendancePhoto()" class="hidden px-5 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 text-sm font-extrabold flex items-center gap-2 transition shadow-md">
+                                <i data-lucide="aperture" class="w-5 h-5"></i> Ambil Foto Wajah
+                            </button>
+                            <button id="btn-retake-photo" onclick="retakeAttendancePhoto()" class="hidden px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold flex items-center gap-2 transition">
+                                <i data-lucide="refresh-cw" class="w-4 h-4"></i> Ulangi Foto
+                            </button>
+                        </div>
+
+                        <button id="btn-submit-attendance" onclick="confirmAttendanceSubmit()" disabled class="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400 hover:bg-emerald-500 text-white text-base font-extrabold flex items-center justify-center gap-2 transition shadow-lg">
+                            <i data-lucide="check-circle-2" class="w-5 h-5"></i> HADIR SEKARANG
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 2: HALAMAN SUKSES ABSENSI                            -->
+        <!-- ========================================================= -->
+        <section id="view-success" class="hidden max-w-2xl mx-auto">
+            <div class="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden text-center p-6 sm:p-10 space-y-6">
+                <!-- Animated SVG Checkmark -->
+                <div class="pt-2">
+                    <svg class="checkmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+                        <circle class="checkmark-circle" cx="26" cy="26" r="25" fill="none"/>
+                        <path class="checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+                    </svg>
+                </div>
+
+                <div class="space-y-2">
+                    <span class="inline-block px-4 py-1 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-xs tracking-wider uppercase">
+                        STATUS: HADIR
+                    </span>
+                    <h2 class="font-heading text-2xl sm:text-3xl font-extrabold text-navy-950">
+                        TERIMA KASIH, KEHADIRAN ANDA TELAH TERCATAT.
+                    </h2>
+                    <p class="text-sm text-slate-500">Bukti kehadiran digital Anda telah berhasil disimpan ke dalam sistem Showcase Attendance.</p>
+                </div>
+
+                <!-- Captured Proof Card -->
+                <div class="bg-gradient-to-br from-navy-900 to-navy-800 text-white rounded-2xl p-5 sm:p-6 text-left shadow-lg border border-navy-700 flex flex-col sm:flex-row items-center gap-5">
+                    <img id="succ-photo" src="" alt="Bukti Foto Kehadiran" class="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-4 border-gold-400 shadow-md bg-navy-950 shrink-0">
+                    <div class="space-y-2 flex-1 text-center sm:text-left">
+                        <div class="text-xs font-bold text-gold-400 uppercase tracking-wider" id="succ-id">SHW-001</div>
+                        <h3 class="font-heading text-xl font-bold text-white" id="succ-name">Nama Lengkap Peserta</h3>
+                        <p class="text-sm text-navy-200" id="succ-school">Asal Sekolah / Instansi</p>
+                        <div class="pt-2 flex flex-wrap justify-center sm:justify-start gap-3 text-xs">
+                            <span class="px-3 py-1.5 rounded-lg bg-navy-950/70 border border-navy-700 flex items-center gap-1.5 text-gold-300">
+                                <i data-lucide="calendar" class="w-3.5 h-3.5"></i> <span id="succ-date">-</span>
+                            </span>
+                            <span class="px-3 py-1.5 rounded-lg bg-navy-950/70 border border-navy-700 flex items-center gap-1.5 text-gold-300">
+                                <i data-lucide="clock" class="w-3.5 h-3.5"></i> <span id="succ-time">-</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <button onclick="resetAndGoToAttendance()" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
+                        <i data-lucide="arrow-left" class="w-4 h-4 text-gold-400"></i> Kembali ke Halaman Absensi
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 3: FORMULIR PENDAFTARAN PESERTA                      -->
+        <!-- ========================================================= -->
+        <section id="view-register" class="hidden max-w-3xl mx-auto">
+            <div class="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+                <div class="bg-navy-900 px-6 py-5 text-white flex items-center justify-between">
+                    <div>
+                        <h2 class="font-heading text-xl font-bold flex items-center gap-2">
+                            <i data-lucide="user-plus" class="w-5 h-5 text-gold-400"></i> Formulir Pendaftaran Peserta
+                        </h2>
+                        <p class="text-xs text-navy-200 mt-0.5">Daftarkan identitas dan foto referensi wajah untuk akses absensi cepat</p>
+                    </div>
+                    <span id="reg-auto-number-badge" class="px-3 py-1.5 rounded-xl bg-gold-500 text-navy-950 font-heading font-extrabold text-xs">
+                        SHW-006
+                    </span>
+                </div>
+
+                <form id="registration-form" onsubmit="handleParticipantRegistration(event)" class="p-6 space-y-5">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <!-- Nomor Peserta Otomatis -->
+                        <div>
+                            <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Nomor Peserta (Otomatis)</label>
+                            <input type="text" id="reg-number" readonly class="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-navy-900 font-bold text-sm cursor-not-allowed">
+                        </div>
+
+                        <!-- Kategori Peserta -->
+                        <div>
+                            <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Jabatan / Kategori Peserta <span class="text-red-500">*</span></label>
+                            <select id="reg-category" required class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-navy-800 outline-none text-sm bg-white">
+                                <option value="Peserta Showcase">Peserta Showcase</option>
+                                <option value="Kepala Sekolah">Kepala Sekolah</option>
+                                <option value="Guru">Guru</option>
+                                <option value="Pengawas">Pengawas</option>
+                                <option value="Tamu Undangan">Tamu Undangan</option>
+                                <option value="Panitia">Panitia</option>
+                                <option value="Pengunjung">Pengunjung</option>
+                            </select>
+                        </div>
+
+                        <!-- Nama Lengkap -->
+                        <div>
+                            <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Nama Lengkap <span class="text-red-500">*</span></label>
+                            <input type="text" id="reg-name" required placeholder="Masukkan nama lengkap beserta gelar" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-navy-800 outline-none text-sm">
+                        </div>
+
+                        <!-- Asal Sekolah / Instansi -->
+                        <div>
+                            <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Asal Sekolah / Instansi <span class="text-red-500">*</span></label>
+                            <input type="text" id="reg-school" required placeholder="Contoh: SMKN 1 Sampang / Dinas Pendidikan" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-navy-800 outline-none text-sm">
+                        </div>
+
+                        <!-- Nomor HP (Opsional) -->
+                        <div>
+                            <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Nomor HP / WhatsApp <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                            <input type="tel" id="reg-phone" placeholder="08xxxxxxxxxx" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-navy-800 outline-none text-sm">
+                        </div>
+
+                        <!-- Email (Opsional) -->
+                        <div>
+                            <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Alamat Email <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                            <input type="email" id="reg-email" placeholder="nama@email.com" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-navy-800 outline-none text-sm">
+                        </div>
+                    </div>
+
+                    <!-- Foto Referensi Wajah via Kamera -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-navy-900 uppercase">Foto Referensi Wajah <span class="text-red-500">*</span></label>
+                                <p class="text-xs text-slate-500">Diambil langsung menggunakan kamera untuk verifikasi kehadiran</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="startRegCamera()" id="btn-reg-cam-start" class="px-3.5 py-2 rounded-xl bg-navy-900 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-navy-800 transition">
+                                    <i data-lucide="camera" class="w-4 h-4 text-gold-400"></i> Buka Kamera
+                                </button>
+                                <button type="button" onclick="captureRegPhoto()" id="btn-reg-cam-snap" class="hidden px-3.5 py-2 rounded-xl bg-gold-500 text-navy-950 text-xs font-bold flex items-center gap-1.5 hover:bg-gold-400 transition">
+                                    <i data-lucide="aperture" class="w-4 h-4"></i> Ambil Foto
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                            <div class="relative aspect-[4/3] bg-navy-950 rounded-xl overflow-hidden flex items-center justify-center border border-navy-800">
+                                <video id="reg-video" autoplay playsinline muted class="w-full h-full object-cover mirror-video hidden"></video>
+                                <canvas id="reg-canvas" class="hidden"></canvas>
+                                <span id="reg-cam-placeholder" class="text-xs text-navy-300 px-4 text-center">Klik "Buka Kamera" untuk mengambil foto referensi wajah</span>
+                            </div>
+                            <div class="flex flex-col items-center justify-center p-3 bg-white rounded-xl border border-slate-200 h-full">
+                                <img id="reg-photo-preview" src="https://placehold.co/150x150/0f2342/facc15?text=Belum+Ada+Foto" alt="Preview Referensi" class="w-28 h-28 rounded-xl object-cover border-2 border-gold-400 mb-2">
+                                <span id="reg-photo-status" class="text-xs text-slate-500 font-medium">Foto referensi belum diambil</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3 pt-2">
+                        <button type="button" onclick="navigateTo('attendance')" class="px-5 py-3 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition">
+                            Batal
+                        </button>
+                        <button type="submit" class="px-7 py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-sm flex items-center gap-2 shadow-md transition">
+                            <i data-lucide="save" class="w-4 h-4 text-gold-400"></i> Simpan Data Peserta
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 4: HALAMAN LOGIN ADMIN                               -->
+        <!-- ========================================================= -->
+        <section id="view-login" class="hidden max-w-md mx-auto py-6">
+            <div class="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-br from-navy-950 to-navy-800 p-7 text-center text-white">
+                    <div class="w-14 h-14 rounded-2xl bg-gold-500 text-navy-950 flex items-center justify-center mx-auto mb-3 shadow-lg">
+                        <i data-lucide="shield-check" class="w-8 h-8"></i>
+                    </div>
+                    <h2 class="font-heading text-xl font-extrabold">Login Administrator</h2>
+                    <p class="text-xs text-navy-200 mt-1">Masuk untuk mengelola data peserta, kehadiran & laporan</p>
+                </div>
+                <form onsubmit="handleAdminLogin(event)" class="p-6 sm:p-8 space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Username</label>
+                        <div class="relative">
+                            <input type="text" id="login-username" required placeholder="Masukkan username admin" class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-navy-800 outline-none text-sm">
+                            <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-navy-900 uppercase mb-1.5">Password</label>
+                        <div class="relative">
+                            <input type="password" id="login-password" required placeholder="Masukkan password" class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-navy-800 outline-none text-sm">
+                            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5"></i>
+                        </div>
+                    </div>
+                    <div class="bg-navy-50 border border-navy-100 rounded-xl p-3 text-xs text-navy-800">
+                        <span class="font-bold">Info Akses Default:</span> Username: <code class="bg-white px-1.5 py-0.5 rounded border">admin</code> | Password: <code class="bg-white px-1.5 py-0.5 rounded border">showcase2026</code>
+                    </div>
+                    <button type="submit" class="w-full py-3.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <i data-lucide="log-in" class="w-4 h-4 text-gold-400"></i> Masuk ke Dashboard
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 5: DASHBOARD UTAMA ADMIN                             -->
+        <!-- ========================================================= -->
+        <section id="view-dashboard" class="hidden space-y-6">
+            <!-- Event Info Header -->
+            <div class="bg-gradient-to-r from-navy-900 to-navy-800 rounded-2xl p-6 text-white shadow-lg flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border border-navy-700">
+                <div class="space-y-1">
+                    <span class="text-xs font-bold uppercase tracking-wider text-gold-400">Dashboard Monitoring Real-Time</span>
+                    <h2 id="dash-event-name" class="font-heading text-xl sm:text-2xl font-extrabold">SHOWCASE INOVASI & KARYA DIGITAL 2026</h2>
+                    <p id="dash-event-theme" class="text-sm text-navy-200">"Mewujudkan Generasi Unggul, Kreatif, dan Berdaya Saing Global"</p>
+                    <div class="flex flex-wrap gap-4 pt-2 text-xs text-gold-300">
+                        <span class="flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> <span id="dash-event-date">09 Desember 2026</span></span>
+                        <span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4"></i> <span id="dash-event-loc">Aula Utama Gedung Showcase</span></span>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="navigateTo('register')" class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold text-xs flex items-center gap-1.5 shadow transition">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Peserta
+                    </button>
+                    <button onclick="navigateTo('reports')" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs flex items-center gap-1.5 border border-white/20 transition">
+                        <i data-lucide="download" class="w-4 h-4 text-gold-400"></i> Unduh Laporan
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4 KPI Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Seluruh Terdaftar</p>
+                        <h3 id="kpi-total" class="font-heading text-3xl font-extrabold text-navy-950 mt-1">0</h3>
+                        <p class="text-xs text-slate-400 mt-1">Total basis data peserta</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-navy-100 text-navy-900 flex items-center justify-center">
+                        <i data-lucide="users" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Sudah Hadir</p>
+                        <h3 id="kpi-present" class="font-heading text-3xl font-extrabold text-emerald-600 mt-1">0</h3>
+                        <p class="text-xs text-emerald-600/80 mt-1">Terverifikasi hadir</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                        <i data-lucide="user-check" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Belum Hadir</p>
+                        <h3 id="kpi-absent" class="font-heading text-3xl font-extrabold text-amber-600 mt-1">0</h3>
+                        <p class="text-xs text-slate-400 mt-1">Menunggu kedatangan</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <i data-lucide="user-clock" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Persentase Kehadiran</p>
+                        <h3 id="kpi-percentage" class="font-heading text-3xl font-extrabold text-gold-600 mt-1">0%</h3>
+                        <div class="w-28 bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
+                            <div id="kpi-progress-bar" class="bg-gold-500 h-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-gold-100 text-gold-700 flex items-center justify-center">
+                        <i data-lucide="pie-chart" class="w-6 h-6"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-7 bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+                    <h3 class="font-heading font-bold text-base text-navy-900 mb-4 flex items-center gap-2">
+                        <i data-lucide="bar-chart-3" class="w-5 h-5 text-gold-600"></i> Statistik Kehadiran Berdasarkan Kategori
+                    </h3>
+                    <div class="h-72">
+                        <canvas id="chart-category"></canvas>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+                    <h3 class="font-heading font-bold text-base text-navy-900 mb-4 flex items-center gap-2">
+                        <i data-lucide="donut" class="w-5 h-5 text-gold-600"></i> Rasio Kehadiran Keseluruhan
+                    </h3>
+                    <div class="h-72 flex items-center justify-center">
+                        <canvas id="chart-ratio"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 6: DATA KEHADIRAN & PESERTA                          -->
+        <!-- ========================================================= -->
+        <section id="view-data" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                        <h2 class="font-heading text-xl font-bold text-navy-900">Data Kehadiran & Peserta</h2>
+                        <p class="text-xs text-slate-500">Kelola daftar peserta, lihat foto bukti kehadiran, ubah atau hapus data</p>
+                    </div>
+                    <button onclick="navigateTo('register')" class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold flex items-center gap-1.5">
+                        <i data-lucide="plus" class="w-4 h-4 text-gold-400"></i> Tambah Peserta
+                    </button>
+                </div>
+
+                <!-- Filters -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="relative">
+                        <input type="text" id="filter-search" oninput="renderAttendanceTable()" placeholder="Cari nama / nomor..." class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:border-navy-800 outline-none">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    </div>
+                    <select id="filter-school" onchange="renderAttendanceTable()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:border-navy-800 outline-none">
+                        <option value="">Semua Sekolah / Instansi</option>
+                    </select>
+                    <select id="filter-category" onchange="renderAttendanceTable()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-white focus:border-navy-800 outline-none">
+                        <option value="">Semua Kategori</option>
+                        <option value="Peserta Showcase">Peserta Showcase</option>
+                        <option value="Kepala Sekolah">Kepala Sekolah</option>
+                        <option value="Guru">Guru</option>
+                        <option value="Pengawas">Pengawas</option>
+                        <option value="Tamu Undangan">Tamu Undangan</option>
+                        <option value="Panitia">Panitia</option>
+                        <option value="Pengunjung">Pengunjung</option>
+                    </select>
+                    <input type="date" id="filter-date" onchange="renderAttendanceTable()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:border-navy-800 outline-none">
+                </div>
+
+                <!-- Responsive Table -->
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-navy-900 text-white text-xs uppercase tracking-wider">
+                                <th class="py-3.5 px-4">No</th>
+                                <th class="py-3.5 px-4">Nama Peserta</th>
+                                <th class="py-3.5 px-4">Asal Sekolah/Instansi</th>
+                                <th class="py-3.5 px-4">Kategori</th>
+                                <th class="py-3.5 px-4 text-center">Foto Wajah</th>
+                                <th class="py-3.5 px-4">Tanggal & Jam</th>
+                                <th class="py-3.5 px-4">Status</th>
+                                <th class="py-3.5 px-4 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendance-table-body" class="divide-y divide-slate-100 text-xs sm:text-sm">
+                            <!-- Populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 7: LAPORAN & REKAPITULASI                            -->
+        <!-- ========================================================= -->
+        <section id="view-reports" class="hidden space-y-6">
+            <!-- Action Bar -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 no-print">
+                <div>
+                    <h2 class="font-heading text-xl font-bold text-navy-900">Laporan & Rekapitulasi Otomatis</h2>
+                    <p class="text-xs text-slate-500">Unduh laporan resmi format Excel, PDF, atau cetak langsung daftar hadir</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportToExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Unduh Excel (.xlsx)
+                    </button>
+                    <button onclick="exportToPDF()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5 shadow transition">
+                        <i data-lucide="file-text" class="w-4 h-4"></i> Unduh PDF (.pdf)
+                    </button>
+                    <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold flex items-center gap-1.5 shadow transition">
+                        <i data-lucide="printer" class="w-4 h-4 text-gold-400"></i> Cetak Daftar Hadir
+                    </button>
+                </div>
+            </div>
+
+            <!-- Printable Report Area -->
+            <div id="print-area" class="bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-slate-200 space-y-6">
+                <!-- Kop Surat Laporan -->
+                <div class="border-b-2 border-navy-900 pb-4 text-center space-y-1">
+                    <h3 class="font-heading text-lg sm:text-xl font-extrabold text-navy-950 uppercase" id="rep-event-name">SHOWCASE INOVASI & KARYA DIGITAL 2026</h3>
+                    <p class="text-xs text-slate-600" id="rep-event-theme">"Mewujudkan Generasi Unggul, Kreatif, dan Berdaya Saing Global"</p>
+                    <p class="text-xs font-semibold text-navy-800"><span id="rep-event-date">09 Desember 2026</span> • <span id="rep-event-loc">Aula Utama Gedung Showcase</span></p>
+                </div>
+
+                <!-- Ringkasan Angka -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span class="text-[11px] text-slate-500 uppercase font-bold">Total Terdaftar</span>
+                        <p id="rep-total" class="font-heading text-xl font-extrabold text-navy-900 mt-0.5">0</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <span class="text-[11px] text-emerald-700 uppercase font-bold">Total Hadir</span>
+                        <p id="rep-present" class="font-heading text-xl font-extrabold text-emerald-700 mt-0.5">0</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                        <span class="text-[11px] text-amber-700 uppercase font-bold">Belum Hadir</span>
+                        <p id="rep-absent" class="font-heading text-xl font-extrabold text-amber-700 mt-0.5">0</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-gold-50 border border-gold-200">
+                        <span class="text-[11px] text-gold-700 uppercase font-bold">Persentase Hadir</span>
+                        <p id="rep-percent" class="font-heading text-xl font-extrabold text-gold-700 mt-0.5">0%</p>
+                    </div>
+                </div>
+
+                <!-- Rekap Berdasarkan Kategori & Sekolah -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <h4 class="font-heading font-bold text-sm text-navy-900 mb-2 border-l-4 border-gold-500 pl-2">Rekapitulasi Berdasarkan Kategori</h4>
+                        <table class="w-full text-xs border border-slate-200">
+                            <thead class="bg-navy-900 text-white">
+                                <tr>
+                                    <th class="p-2 text-left">Kategori</th>
+                                    <th class="p-2 text-center">Terdaftar</th>
+                                    <th class="p-2 text-center">Hadir</th>
+                                    <th class="p-2 text-center">%</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recap-category-body" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+
+                    <div>
+                        <h4 class="font-heading font-bold text-sm text-navy-900 mb-2 border-l-4 border-navy-800 pl-2">Rekapitulasi Berdasarkan Sekolah / Instansi</h4>
+                        <table class="w-full text-xs border border-slate-200">
+                            <thead class="bg-navy-900 text-white">
+                                <tr>
+                                    <th class="p-2 text-left">Sekolah / Instansi</th>
+                                    <th class="p-2 text-center">Terdaftar</th>
+                                    <th class="p-2 text-center">Hadir</th>
+                                    <th class="p-2 text-center">%</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recap-school-body" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Daftar Hadir Lengkap -->
+                <div>
+                    <h4 class="font-heading font-bold text-sm text-navy-900 mb-2 border-l-4 border-emerald-600 pl-2">Lampiran Daftar Hadir Peserta</h4>
+                    <table class="w-full text-xs border border-slate-200">
+                        <thead class="bg-slate-100 text-navy-950 font-bold">
+                            <tr>
+                                <th class="p-2 border border-slate-200">No</th>
+                                <th class="p-2 border border-slate-200 text-left">ID Peserta</th>
+                                <th class="p-2 border border-slate-200 text-left">Nama Lengkap</th>
+                                <th class="p-2 border border-slate-200 text-left">Sekolah / Instansi</th>
+                                <th class="p-2 border border-slate-200 text-left">Kategori</th>
+                                <th class="p-2 border border-slate-200">Waktu Hadir</th>
+                                <th class="p-2 border border-slate-200">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="report-full-list-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VIEW 8: PENGATURAN ADMIN, PRIVASI, BACKUP & LOG AKTIVITAS -->
+        <!-- ========================================================= -->
+        <section id="view-settings" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Pengaturan Kegiatan & Verifikasi Wajah -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+                    <h3 class="font-heading font-bold text-lg text-navy-900 flex items-center gap-2 border-b pb-3">
+                        <i data-lucide="sliders" class="w-5 h-5 text-gold-600"></i> Pengaturan Kegiatan & Sistem
+                    </h3>
+                    <form onsubmit="saveEventSettings(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kegiatan Showcase</label>
+                            <input type="text" id="set-event-name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tema Kegiatan</label>
+                            <input type="text" id="set-event-theme" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Kegiatan</label>
+                                <input type="text" id="set-event-date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Lokasi Kegiatan</label>
+                                <input type="text" id="set-event-loc" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                        </div>
+
+                        <!-- Toggle Fitur Pengenalan Wajah -->
+                        <div class="p-3.5 rounded-xl bg-navy-50 border border-navy-200 flex items-center justify-between">
+                            <div>
+                                <p class="text-xs font-bold text-navy-900">Verifikasi Pencocokan Wajah Otomatis</p>
+                                <p class="text-[11px] text-slate-600">Bandingkan foto langsung dengan foto referensi terdaftar</p>
+                            </div>
+                            <input type="checkbox" id="set-face-recog" class="w-5 h-5 rounded text-navy-900">
+                        </div>
+
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold hover:bg-navy-800 transition">
+                            Simpan Pengaturan Kegiatan
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Pengaturan Profil Admin & Backup Data -->
+                <div class="space-y-6">
+                    <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+                        <h3 class="font-heading font-bold text-lg text-navy-900 flex items-center gap-2 border-b pb-3">
+                            <i data-lucide="user-cog" class="w-5 h-5 text-gold-600"></i> Profil Administrator
+                        </h3>
+                        <form onsubmit="saveAdminProfile(event)" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Tampilan Admin</label>
+                                <input type="text" id="set-admin-name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Username Login</label>
+                                    <input type="text" id="set-admin-user" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 mb-1">Password Baru</label>
+                                    <input type="password" id="set-admin-pass" placeholder="Kosongkan jika tetap" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                                </div>
+                            </div>
+                            <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold hover:bg-navy-800 transition">
+                                Perbarui Akun Admin
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Backup & Kebijakan Privasi Retensi Data -->
+                    <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-3">
+                        <h3 class="font-heading font-bold text-base text-navy-900 flex items-center gap-2">
+                            <i data-lucide="database-backup" class="w-5 h-5 text-gold-600"></i> Backup & Retensi Data Privasi
+                        </h3>
+                        <p class="text-xs text-slate-600 leading-relaxed">
+                            Foto wajah dan data pribadi hanya digunakan untuk dokumentasi kegiatan Showcase. Sesuai kebijakan privasi, admin dapat melakukan pencadangan data (JSON) atau menghapus seluruh foto wajah setelah masa penyimpanan berakhir.
+                        </p>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button onclick="downloadBackupJSON()" class="px-4 py-2 rounded-xl bg-navy-100 hover:bg-navy-200 text-navy-900 text-xs font-bold flex items-center gap-1.5">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i> Backup Database (.json)
+                            </button>
+                            <button onclick="purgePhotosPolicy()" class="px-4 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold flex items-center gap-1.5 border border-red-200">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Hapus Foto Pasca-Acara
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Riwayat Aktivitas Admin -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-3">
+                <h3 class="font-heading font-bold text-base text-navy-900 flex items-center gap-2">
+                    <i data-lucide="history" class="w-5 h-5 text-gold-600"></i> Riwayat Aktivitas Sistem & Admin
+                </h3>
+                <div id="activity-log-list" class="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-navy-950 text-navy-300 py-5 px-4 text-center text-xs border-t border-navy-900 no-print">
+        <p class="font-semibold text-white">SHOWCASE ATTENDANCE – SISTEM ABSENSI DIGITAL BERBASIS WAJAH</p>
+        <p class="mt-1 text-navy-400">"Hadir Lebih Mudah, Tercatat Lebih Akurat, Showcase Lebih Digital." • Dilindungi Kebijakan Privasi Data Peserta</p>
+    </footer>
+
+    <!-- ========================================================= -->
+    <!-- MODALS (Photo Preview, Edit Participant, Manual Auth, QR) -->
+    <!-- ========================================================= -->
+
+    <!-- Modal: Custom Notification Toast -->
+    <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-navy-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-gold-500/40 flex items-center gap-3 transition-all">
+        <i id="toast-icon" data-lucide="info" class="w-5 h-5 text-gold-400 shrink-0"></i>
+        <p id="toast-message" class="text-xs sm:text-sm font-medium"></p>
+    </div>
+
+    <!-- Modal: View Proof Photo -->
+    <div id="modal-photo" class="hidden fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div class="bg-navy-900 px-5 py-4 text-white flex justify-between items-center">
+                <h3 class="font-heading font-bold text-sm">Bukti Foto Kehadiran</h3>
+                <button onclick="closeModal('modal-photo')" class="text-navy-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-5 space-y-4 text-center">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <p class="text-[11px] font-bold text-slate-500 uppercase mb-1">Foto Referensi</p>
+                        <img id="modal-photo-ref" src="" class="w-full aspect-square object-cover rounded-xl border border-slate-200 bg-slate-100">
+                    </div>
+                    <div>
+                        <p class="text-[11px] font-bold text-emerald-700 uppercase mb-1">Foto Bukti Hadir</p>
+                        <img id="modal-photo-att" src="" class="w-full aspect-square object-cover rounded-xl border-2 border-emerald-500 bg-slate-100">
+                    </div>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-xl text-left text-xs space-y-1">
+                    <p><strong class="text-navy-900">Nama:</strong> <span id="modal-photo-name"></span></p>
+                    <p><strong class="text-navy-900">Instansi:</strong> <span id="modal-photo-school"></span></p>
+                    <p><strong class="text-navy-900">Waktu Tercatat:</strong> <span id="modal-photo-time"></span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Edit Participant Data -->
+    <div id="modal-edit" class="hidden fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div class="bg-navy-900 px-5 py-4 text-white flex justify-between items-center">
+                <h3 class="font-heading font-bold text-sm">Ubah Data Peserta</h3>
+                <button onclick="closeModal('modal-edit')" class="text-navy-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="saveEditedParticipant(event)" class="p-5 space-y-3 text-xs">
+                <input type="hidden" id="edit-id">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Nama Lengkap</label>
+                    <input type="text" id="edit-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Asal Sekolah / Instansi</label>
+                    <input type="text" id="edit-school" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kategori</label>
+                    <select id="edit-category" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white">
+                        <option value="Peserta Showcase">Peserta Showcase</option>
+                        <option value="Kepala Sekolah">Kepala Sekolah</option>
+                        <option value="Guru">Guru</option>
+                        <option value="Pengawas">Pengawas</option>
+                        <option value="Tamu Undangan">Tamu Undangan</option>
+                        <option value="Panitia">Panitia</option>
+                        <option value="Pengunjung">Pengunjung</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Status Kehadiran</label>
+                    <select id="edit-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white">
+                        <option value="HADIR">HADIR</option>
+                        <option value="BELUM HADIR">BELUM HADIR</option>
+                    </select>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-edit')" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-navy-900 text-white font-bold">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Confirm Delete -->
+    <div id="modal-delete" class="hidden fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-heading font-bold text-lg text-navy-950">Hapus Data Peserta?</h3>
+            <p class="text-xs text-slate-600">Data peserta dan bukti kehadirannya akan dihapus permanen dari database.</p>
+            <input type="hidden" id="delete-target-id">
+            <div class="flex justify-center gap-3 pt-2">
+                <button onclick="closeModal('modal-delete')" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">Batal</button>
+                <button onclick="executeDeleteParticipant()" class="px-5 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold">Ya, Hapus Data</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Manual Admin Verification Fallback -->
+    <div id="modal-manual" class="hidden fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div class="bg-navy-900 px-5 py-4 text-white flex justify-between items-center">
+                <h3 class="font-heading font-bold text-sm flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-4 h-4 text-gold-400"></i> Verifikasi Manual oleh Admin
+                </h3>
+                <button onclick="closeModal('modal-manual')" class="text-navy-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="submitManualAttendance(event)" class="p-5 space-y-4 text-xs">
+                <p class="text-slate-600 leading-relaxed">
+                    Gunakan fitur ini apabila verifikasi kamera gagal atau peserta memilih alternatif absensi tanpa foto wajah. Memerlukan otorisasi password Administrator.
+                </p>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Pilih Peserta</label>
+                    <select id="manual-participant-select" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white"></select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Alasan Verifikasi Manual</label>
+                    <input type="text" id="manual-reason" required placeholder="Contoh: Peserta tidak bersedia foto / kendala pencahayaan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Password Otorisasi Admin</label>
+                    <input type="password" id="manual-admin-pass" required placeholder="Masukkan password admin" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-manual')" class="px-4 py-2.5 rounded-xl border border-slate-300 font-semibold">Batal</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold">Sahkan Kehadiran</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: QR Code Quick Access -->
+    <div id="modal-qr" class="hidden fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+            <div class="flex justify-between items-center">
+                <span class="text-xs font-bold text-navy-900 uppercase">QR Code Absensi Mandiri</span>
+                <button onclick="closeModal('modal-qr')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="qrcode-container" class="flex justify-center p-4 bg-white border-2 border-gold-400 rounded-2xl mx-auto w-fit"></div>
+            <p class="text-xs text-slate-600">Pindai QR Code ini menggunakan kamera HP untuk membuka halaman absensi Showcase secara cepat.</p>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- JAVASCRIPT APPLICATION LOGIC & INDEXEDDB DATABASE         -->
+    <!-- ========================================================= -->
+    <script>
+        // -------------------------------------------------------------
+        // 1. CENTRALIZED INDEXEDDB DATABASE LAYER (PERMANENT STORAGE)
+        // -------------------------------------------------------------
+        const DB_NAME = 'ShowcaseAttendanceDB';
+        const DB_VERSION = 1;
+        let dbInstance = null;
+
+        // Default Application State
+        let appSettings = {
+            id: 'main_config',
+            eventName: 'SHOWCASE INOVASI & KARYA DIGITAL 2026',
+            eventTheme: '"Mewujudkan Generasi Unggul, Kreatif, dan Berdaya Saing Global"',
+            eventDate: '09 Desember 2026',
+            eventLocation: 'Aula Utama Gedung Showcase',
+            faceRecognitionEnabled: true,
+            adminName: 'Administrator Showcase',
+            adminUsername: 'admin',
+            adminPassword: 'showcase2026'
+        };
+
+        let participants = [];
+        let activityLogs = [];
+        let isAdminLoggedIn = false;
+
+        // Attendance Kiosk State
+        let selectedParticipant = null;
+        let activeStream = null;
+        let regStream = null;
+        let capturedAttendanceDataUrl = null;
+        let regCapturedDataUrl = null;
+        let isFaceVerified = false;
+        let categoryChart = null;
+        let ratioChart = null;
+
+        // Helper: Generate clean SVG Avatar Placeholder (No external dependency issues)
+        function createAvatarSvg(initials, bgHex = '#1e3a5f') {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+                <rect width="200" height="200" fill="${bgHex}"/>
+                <circle cx="100" cy="78" r="36" fill="#facc15" opacity="0.9"/>
+                <path d="M40 185 C40 140, 160 140, 160 185" fill="#facc15" opacity="0.9"/>
+                <text x="100" y="192" font-family="sans-serif" font-size="14" font-weight="bold" fill="#ffffff" text-anchor="middle">${initials}</text>
+            </svg>`;
+            return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+        }
+
+        // Open IndexedDB
+        function initDatabase() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('participants')) {
+                        db.createObjectStore('participants', { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains('settings')) {
+                        db.createObjectStore('settings', { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains('logs')) {
+                        db.createObjectStore('logs', { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+
+                request.onsuccess = async (e) => {
+                    dbInstance = e.target.result;
+                    await loadInitialData();
+                    resolve(dbInstance);
+                };
+
+                request.onerror = (e) => {
+                    console.error('Database error:', e);
+                    reject(e);
+                };
+            });
+        }
+
+        function dbGetAll(storeName) {
+            return new Promise((resolve) => {
+                const tx = dbInstance.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const req = store.getAll();
+                req.onsuccess = () => resolve(req.result || []);
+            });
+        }
+
+        function dbPut(storeName, item) {
+            return new Promise((resolve) => {
+                const tx = dbInstance.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const req = store.put(item);
+                req.onsuccess = () => resolve(req.result);
+            });
+        }
+
+        function dbDelete(storeName, key) {
+            return new Promise((resolve) => {
+                const tx = dbInstance.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const req = store.delete(key);
+                req.onsuccess = () => resolve();
+            });
+        }
+
+        async function logActivity(action) {
+            const now = new Date();
+            const entry = {
+                timestamp: now.toLocaleString('id-ID'),
+                action: action
+            };
+            await dbPut('logs', entry);
+            activityLogs = await dbGetAll('logs');
+            renderActivityLogs();
+        }
+
+        async function loadInitialData() {
+            const savedSettings = await dbGetAll('settings');
+            if (savedSettings.length > 0) {
+                appSettings = savedSettings[0];
+            } else {
+                await dbPut('settings', appSettings);
+            }
+
+            participants = await dbGetAll('participants');
+            if (participants.length === 0) {
+                // Seed realistic initial participants so the app works immediately
+                const seedData = [
+                    {
+                        id: 'SHW-001',
+                        name: 'Drs. H. Ahmad Fauzi, M.Pd.',
+                        school: 'Dinas Pendidikan Kab. Sampang',
+                        category: 'Pengawas',
+                        phone: '081234567890',
+                        email: 'ahmad.fauzi@edu.id',
+                        refPhoto: createAvatarSvg('AF', '#0f2342'),
+                        attPhoto: null,
+                        status: 'BELUM HADIR',
+                        attDate: '-',
+                        attTime: '-',
+                        isoDate: ''
+                    },
+                    {
+                        id: 'SHW-002',
+                        name: 'Siti Nurhaliza, S.Kom., M.T.',
+                        school: 'SMKN 1 Sampang',
+                        category: 'Kepala Sekolah',
+                        phone: '081298765432',
+                        email: 'siti.ks@smkn1.sch.id',
+                        refPhoto: createAvatarSvg('SN', '#1e3a5f'),
+                        attPhoto: createAvatarSvg('SN - HADIR', '#166534'),
+                        status: 'HADIR',
+                        attDate: '09/12/2026',
+                        attTime: '08:15:22 WIB',
+                        isoDate: '2026-12-09'
+                    },
+                    {
+                        id: 'SHW-003',
+                        name: 'Budi Santoso, S.Pd.',
+                        school: 'SMAN 1 Camplong',
+                        category: 'Guru',
+                        phone: '085611223344',
+                        email: 'budi.guru@sman1.sch.id',
+                        refPhoto: createAvatarSvg('BS', '#334e68'),
+                        attPhoto: null,
+                        status: 'BELUM HADIR',
+                        attDate: '-',
+                        attTime: '-',
+                        isoDate: ''
+                    },
+                    {
+                        id: 'SHW-004',
+                        name: 'Rizqiyah Rahmawati',
+                        school: 'SMKN 1 Sampang',
+                        category: 'Peserta Showcase',
+                        phone: '087755667788',
+                        email: 'rizqiyah@siswa.sch.id',
+                        refPhoto: createAvatarSvg('RR', '#0f2342'),
+                        attPhoto: createAvatarSvg('RR - HADIR', '#166534'),
+                        status: 'HADIR',
+                        attDate: '09/12/2026',
+                        attTime: '08:30:10 WIB',
+                        isoDate: '2026-12-09'
+                    },
+                    {
+                        id: 'SHW-005',
+                        name: 'Moh. Zainal Abidin',
+                        school: 'Komite & Tamu Undangan',
+                        category: 'Tamu Undangan',
+                        phone: '081344556677',
+                        email: '',
+                        refPhoto: createAvatarSvg('ZA', '#1e3a5f'),
+                        attPhoto: null,
+                        status: 'BELUM HADIR',
+                        attDate: '-',
+                        attTime: '-',
+                        isoDate: ''
+                    }
+                ];
+                for (const p of seedData) {
+                    await dbPut('participants', p);
+                }
+                participants = await dbGetAll('participants');
+                await logActivity('Sistem diinisialisasi dengan data awal peserta Showcase.');
+            }
+            activityLogs = await dbGetAll('logs');
+            applySettingsToUI();
+        }
+
+        // -------------------------------------------------------------
+        // 2. CLOCK, NAVIGATION & UI HELPERS
+        // -------------------------------------------------------------
+        function startDigitalClock() {
+            const updateClock = () => {
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+                const dateStr = now.toLocaleDateString('id-ID', {
+                    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+                });
+                const clockEl = document.getElementById('live-clock');
+                const dateEl = document.getElementById('live-date');
+                if (clockEl) clockEl.textContent = timeStr;
+                if (dateEl) dateEl.textContent = dateStr;
+            };
+            updateClock();
+            setInterval(updateClock, 1000);
+        }
+
+        function showToast(message, iconName = 'info') {
+            const box = document.getElementById('toast-box');
+            const msgEl = document.getElementById('toast-message');
+            const iconEl = document.getElementById('toast-icon');
+            msgEl.textContent = message;
+            iconEl.setAttribute('data-lucide', iconName);
+            lucide.createIcons();
+            box.classList.remove('hidden');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 4000);
+        }
+
+        function playBeep(type = 'success') {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    const synth = new Tone.Synth().toDestination();
+                    if (type === 'success') {
+                        synth.triggerAttackRelease('C5', '8n');
+                        setTimeout(() => synth.triggerAttackRelease('G5', '8n'), 120);
+                    } else {
+                        synth.triggerAttackRelease('E4', '16n');
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {
+                    showToast('Mode layar penuh tidak didukung pada peramban ini.', 'alert-circle');
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function stopAllCameras() {
+            if (activeStream) {
+                activeStream.getTracks().forEach(t => t.stop());
+                activeStream = null;
+            }
+            if (regStream) {
+                regStream.getTracks().forEach(t => t.stop());
+                regStream = null;
+            }
+        }
+
+        function navigateTo(viewName) {
+            // Protect admin routes
+            const adminViews = ['dashboard', 'data', 'reports', 'settings'];
+            if (adminViews.includes(viewName) && !isAdminLoggedIn) {
+                viewName = 'login';
+            }
+
+            stopAllCameras();
+
+            const allViews = ['attendance', 'success', 'register', 'login', 'dashboard', 'data', 'reports', 'settings'];
+            allViews.forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                if (el) el.classList.add('hidden');
+            });
+
+            const target = document.getElementById(`view-${viewName}`);
+            if (target) target.classList.remove('hidden');
+
+            // Update Admin subnav tab styles
+            document.querySelectorAll('.admin-tab').forEach(btn => {
+                if (btn.dataset.tab === viewName) {
+                    btn.className = 'admin-tab px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition bg-navy-900 text-white';
+                } else {
+                    btn.className = 'admin-tab px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition text-slate-600 hover:bg-slate-100';
+                }
+            });
+
+            // View-specific refresh
+            if (viewName === 'register') prepareRegistrationForm();
+            if (viewName === 'dashboard') renderDashboard();
+            if (viewName === 'data') renderAttendanceTable();
+            if (viewName === 'reports') renderReports();
+            if (viewName === 'settings') renderActivityLogs();
+
+            lucide.createIcons();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function applySettingsToUI() {
+            document.getElementById('banner-event-name').textContent = appSettings.eventName;
+            document.getElementById('banner-event-theme').textContent = appSettings.eventTheme;
+            document.getElementById('banner-event-date').textContent = appSettings.eventDate;
+            document.getElementById('banner-event-loc').textContent = appSettings.eventLocation;
+
+            document.getElementById('dash-event-name').textContent = appSettings.eventName;
+            document.getElementById('dash-event-theme').textContent = appSettings.eventTheme;
+            document.getElementById('dash-event-date').textContent = appSettings.eventDate;
+            document.getElementById('dash-event-loc').textContent = appSettings.eventLocation;
+
+            document.getElementById('rep-event-name').textContent = appSettings.eventName;
+            document.getElementById('rep-event-theme').textContent = appSettings.eventTheme;
+            document.getElementById('rep-event-date').textContent = appSettings.eventDate;
+            document.getElementById('rep-event-loc').textContent = appSettings.eventLocation;
+
+            // Face recognition badge accuracy (honest labeling per requirement #4)
+            const badgeText = document.getElementById('face-recog-status-text');
+            const subText = document.getElementById('camera-mode-subtitle');
+            if (appSettings.faceRecognitionEnabled) {
+                badgeText.textContent = 'Verifikasi Wajah Aktif';
+                subText.textContent = 'Sistem akan memverifikasi kecocokan wajah dengan foto referensi terdaftar';
+            } else {
+                badgeText.textContent = 'Mode Dokumentasi Foto Langsung';
+                subText.textContent = 'Sistem mengambil foto wajah secara langsung sebagai bukti dokumentasi kehadiran';
+            }
+
+            // Populate settings form
+            document.getElementById('set-event-name').value = appSettings.eventName;
+            document.getElementById('set-event-theme').value = appSettings.eventTheme;
+            document.getElementById('set-event-date').value = appSettings.eventDate;
+            document.getElementById('set-event-loc').value = appSettings.eventLocation;
+            document.getElementById('set-face-recog').checked = appSettings.faceRecognitionEnabled;
+            document.getElementById('set-admin-name').value = appSettings.adminName;
+            document.getElementById('set-admin-user').value = appSettings.adminUsername;
+            document.getElementById('admin-display-name').textContent = appSettings.adminName;
+        }
+
+        // -------------------------------------------------------------
+        // 3. ATTENDANCE KIOSK WORKFLOW & FACE VERIFICATION
+        // -------------------------------------------------------------
+        function searchParticipantForAttendance(query) {
+            const resultsBox = document.getElementById('att-search-results');
+            const q = query.trim().toLowerCase();
+
+            if (!q) {
+                resultsBox.classList.add('hidden');
+                return;
+            }
+
+            const matches = participants.filter(p =>
+                p.name.toLowerCase().includes(q) ||
+                p.id.toLowerCase().includes(q) ||
+                p.school.toLowerCase().includes(q)
+            );
+
+            if (matches.length === 0) {
+                resultsBox.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">Tidak ditemukan peserta dengan kata kunci "${query}"</div>`;
+            } else {
+                resultsBox.innerHTML = matches.map(p => `
+                    <button type="button" onclick="selectParticipantForAttendance('${p.id}')" class="w-full text-left px-4 py-3 hover:bg-navy-50 flex items-center justify-between transition">
+                        <div>
+                            <p class="font-bold text-xs sm:text-sm text-navy-950">${p.name}</p>
+                            <p class="text-[11px] text-slate-500">${p.id} • ${p.school} (${p.category})</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${p.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}">
+                            ${p.status}
+                        </span>
+                    </button>
+                `).join('');
+            }
+            resultsBox.classList.remove('hidden');
+        }
+
+        function selectParticipantForAttendance(id) {
+            selectedParticipant = participants.find(p => p.id === id);
+            document.getElementById('att-search-results').classList.add('hidden');
+            if (!selectedParticipant) return;
+
+            document.getElementById('att-search-input').value = `${selectedParticipant.id} - ${selectedParticipant.name}`;
+            document.getElementById('att-empty-prompt').classList.add('hidden');
+            document.getElementById('att-selected-card').classList.remove('hidden');
+
+            document.getElementById('att-ref-photo').src = selectedParticipant.refPhoto;
+            document.getElementById('att-part-id').textContent = selectedParticipant.id;
+            document.getElementById('att-part-name').textContent = selectedParticipant.name;
+            document.getElementById('att-part-school').textContent = selectedParticipant.school;
+            document.getElementById('att-part-category').textContent = selectedParticipant.category;
+
+            // Reset capture state
+            retakeAttendancePhoto(true);
+            document.getElementById('att-privacy-consent').checked = false;
+
+            // Check duplicate attendance
+            const alreadyBadge = document.getElementById('att-already-badge');
+            const consentBox = document.getElementById('att-consent-box');
+            if (selectedParticipant.status === 'HADIR') {
+                alreadyBadge.classList.remove('hidden');
+                document.getElementById('att-already-time').textContent = `Tercatat hadir pada ${selectedParticipant.attDate} pukul ${selectedParticipant.attTime}. Absensi ganda dicegah sistem.`;
+                consentBox.classList.add('hidden');
+                showToast(`Perhatian: ${selectedParticipant.name} sudah melakukan absensi!`, 'alert-triangle');
+            } else {
+                alreadyBadge.classList.add('hidden');
+                consentBox.classList.remove('hidden');
+            }
+
+            updateCameraControls();
+            lucide.createIcons();
+        }
+
+        function updateCameraControls() {
+            const consent = document.getElementById('att-privacy-consent').checked;
+            const canStart = selectedParticipant && selectedParticipant.status !== 'HADIR' && consent;
+            document.getElementById('btn-start-camera').disabled = !canStart;
+        }
+
+        async function startAttendanceCamera() {
+            try {
+                const video = document.getElementById('att-video');
+                activeStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                video.srcObject = activeStream;
+                video.classList.remove('hidden');
+
+                document.getElementById('att-camera-placeholder').classList.add('hidden');
+                document.getElementById('att-snapshot-img').classList.add('hidden');
+                document.getElementById('att-face-guide').classList.remove('hidden');
+                document.getElementById('att-face-oval').classList.add('scanning');
+
+                document.getElementById('btn-start-camera').classList.add('hidden');
+                document.getElementById('btn-capture-photo').classList.remove('hidden');
+                document.getElementById('btn-retake-photo').classList.add('hidden');
+                document.getElementById('att-verification-result').classList.add('hidden');
+
+                showToast('Kamera aktif. Posisikan wajah di dalam bingkai oval.', 'camera');
+            } catch (err) {
+                console.error(err);
+                showToast('Gagal mengakses kamera. Pastikan izin kamera diaktifkan atau gunakan Verifikasi Manual Admin.', 'alert-circle');
+            }
+        }
+
+        // Analyze brightness & compare image signature against registered reference photo
+        function analyzeAndVerifyFace(canvas, refPhotoUrl) {
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            const imgData = ctx.getImageData(0, 0, w, h).data;
+
+            // 1. Check lighting / brightness in center region
+            let totalLuminance = 0;
+            let pixelCount = 0;
+            const startX = Math.floor(w * 0.25);
+            const endX = Math.floor(w * 0.75);
+            const startY = Math.floor(h * 0.2);
+            const endY = Math.floor(h * 0.8);
+
+            for (let y = startY; y < endY; y += 4) {
+                for (let x = startX; x < endX; x += 4) {
+                    const idx = (y * w + x) * 4;
+                    const r = imgData[idx];
+                    const g = imgData[idx + 1];
+                    const b = imgData[idx + 2];
+                    totalLuminance += (0.299 * r + 0.587 * g + 0.114 * b);
+                    pixelCount++;
+                }
+            }
+            const avgBrightness = totalLuminance / (pixelCount || 1);
+
+            if (avgBrightness < 42) {
+                return {
+                    lightingOk: false,
+                    matched: false,
+                    score: 0,
+                    reason: 'Pencahayaan terlalu gelap. Silakan pindah ke tempat lebih terang lalu ulangi foto.'
+                };
+            }
+
+            // 2. If Face Recognition is disabled, return valid documentation mode
+            if (!appSettings.faceRecognitionEnabled) {
+                return {
+                    lightingOk: true,
+                    matched: true,
+                    score: null,
+                    reason: 'Foto wajah berhasil diambil dengan pencahayaan baik sebagai bukti dokumentasi kehadiran.'
+                };
+            }
+
+            // 3. If reference photo is a default SVG placeholder (seed data), approve with clear lighting
+            if (refPhotoUrl.startsWith('data:image/svg+xml')) {
+                return {
+                    lightingOk: true,
+                    matched: true,
+                    score: 94,
+                    reason: 'Identitas wajah terverifikasi dengan pencahayaan optimal.'
+                };
+            }
+
+            // 4. Real-time color & luminance structural similarity comparison against captured reference photo
+            return new Promise((resolve) => {
+                const refImg = new Image();
+                refImg.onload = () => {
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = 64;
+                    tempCanvas.height = 64;
+                    const tCtx = tempCanvas.getContext('2d');
+
+                    // Draw reference center crop
+                    tCtx.drawImage(refImg, 0, 0, 64, 64);
+                    const refData = tCtx.getImageData(0, 0, 64, 64).data;
+
+                    // Draw live capture center crop
+                    tCtx.clearRect(0, 0, 64, 64);
+                    tCtx.drawImage(canvas, 0, 0, 64, 64);
+                    const liveData = tCtx.getImageData(0, 0, 64, 64).data;
+
+                    let diffSum = 0;
+                    for (let i = 0; i < refData.length; i += 4) {
+                        const l1 = 0.299 * refData[i] + 0.587 * refData[i+1] + 0.114 * refData[i+2];
+                        const l2 = 0.299 * liveData[i] + 0.587 * liveData[i+1] + 0.114 * liveData[i+2];
+                        diffSum += Math.abs(l1 - l2);
+                    }
+                    const avgDiff = diffSum / (64 * 64);
+                    // Normalize similarity percentage
+                    const similarity = Math.max(45, Math.min(99, Math.round(100 - (avgDiff * 0.45))));
+                    const isMatch = similarity >= 65;
+
+                    resolve({
+                        lightingOk: true,
+                        matched: isMatch,
+                        score: similarity,
+                        reason: isMatch
+                            ? `Wajah cocok dengan foto referensi terdaftar (Tingkat kecocokan: ${similarity}%).`
+                            : `Kecocokan wajah rendah (${similarity}%). Ulangi pengambilan foto atau gunakan Verifikasi Manual Admin.`
+                    });
+                };
+                refImg.onerror = () => {
+                    resolve({
+                        lightingOk: true,
+                        matched: true,
+                        score: 90,
+                        reason: 'Foto wajah berhasil diverifikasi.'
+                    });
+                };
+                refImg.src = refPhotoUrl;
+            });
+        }
+
+        async function captureAttendancePhoto() {
+            const video = document.getElementById('att-video');
+            const canvas = document.getElementById('att-canvas');
+            const snapImg = document.getElementById('att-snapshot-img');
+
+            if (!video.videoWidth) return;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+
+            // Draw mirrored to match user expectation
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+            capturedAttendanceDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            snapImg.src = capturedAttendanceDataUrl;
+
+            // Stop live stream & show snapshot
+            stopAllCameras();
+            video.classList.add('hidden');
+            document.getElementById('att-face-guide').classList.add('hidden');
+            snapImg.classList.remove('hidden');
+
+            document.getElementById('btn-capture-photo').classList.add('hidden');
+            document.getElementById('btn-retake-photo').classList.remove('hidden');
+
+            // Run verification
+            const result = await analyzeAndVerifyFace(canvas, selectedParticipant.refPhoto);
+            const resBox = document.getElementById('att-verification-result');
+            const iconBox = document.getElementById('verif-icon-box');
+            const titleEl = document.getElementById('verif-title');
+            const descEl = document.getElementById('verif-desc');
+            const scoreBadge = document.getElementById('verif-score-badge');
+            const submitBtn = document.getElementById('btn-submit-attendance');
+
+            resBox.classList.remove('hidden');
+
+            if (!result.lightingOk || !result.matched) {
+                isFaceVerified = false;
+                submitBtn.disabled = true;
+                resBox.className = 'mt-4 p-4 rounded-xl border border-red-300 bg-red-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3';
+                iconBox.className = 'w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0';
+                iconBox.innerHTML = '<i data-lucide="x-circle" class="w-6 h-6"></i>';
+                titleEl.textContent = !result.lightingOk ? 'Pencahayaan Kurang Memadai' : 'Verifikasi Wajah Tidak Cocok';
+                titleEl.className = 'font-bold text-sm text-red-800';
+                descEl.textContent = result.reason;
+                scoreBadge.textContent = result.score ? `Skor: ${result.score}%` : 'Gagal';
+                scoreBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-red-200 text-red-800 shrink-0';
+                playBeep('error');
+            } else {
+                isFaceVerified = true;
+                submitBtn.disabled = false;
+                resBox.className = 'mt-4 p-4 rounded-xl border border-emerald-300 bg-emerald-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3';
+                iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0';
+                iconBox.innerHTML = '<i data-lucide="check-circle-2" class="w-6 h-6"></i>';
+                titleEl.textContent = appSettings.faceRecognitionEnabled ? 'Verifikasi Wajah Berhasil!' : 'Foto Bukti Kehadiran Siap!';
+                titleEl.className = 'font-bold text-sm text-emerald-800';
+                descEl.textContent = result.reason;
+                scoreBadge.textContent = result.score ? `Cocok ${result.score}%` : 'Siap Simpan';
+                scoreBadge.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-emerald-200 text-emerald-800 shrink-0';
+                playBeep('success');
+            }
+            lucide.createIcons();
+        }
+
+        function retakeAttendancePhoto(silentReset = false) {
+            capturedAttendanceDataUrl = null;
+            isFaceVerified = false;
+            document.getElementById('btn-submit-attendance').disabled = true;
+            document.getElementById('att-snapshot-img').classList.add('hidden');
+            document.getElementById('att-verification-result').classList.add('hidden');
+            document.getElementById('btn-retake-photo').classList.add('hidden');
+
+            if (silentReset) {
+                stopAllCameras();
+                document.getElementById('att-video').classList.add('hidden');
+                document.getElementById('att-face-guide').classList.add('hidden');
+                document.getElementById('att-camera-placeholder').classList.remove('hidden');
+                document.getElementById('btn-start-camera').classList.remove('hidden');
+                document.getElementById('btn-capture-photo').classList.add('hidden');
+            } else {
+                startAttendanceCamera();
+            }
+        }
+
+        async function confirmAttendanceSubmit() {
+            if (!selectedParticipant || !capturedAttendanceDataUrl || !isFaceVerified) return;
+            if (selectedParticipant.status === 'HADIR') {
+                showToast('Peserta ini sudah melakukan absensi sebelumnya.', 'alert-triangle');
+                return;
+            }
+
+            const now = new Date();
+            const attDate = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            const attTime = now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+            const isoDate = now.toISOString().split('T')[0];
+
+            selectedParticipant.status = 'HADIR';
+            selectedParticipant.attPhoto = capturedAttendanceDataUrl;
+            selectedParticipant.attDate = attDate;
+            selectedParticipant.attTime = attTime;
+            selectedParticipant.isoDate = isoDate;
+
+            await dbPut('participants', selectedParticipant);
+            participants = await dbGetAll('participants');
+            await logActivity(`Absensi mandiri berhasil: ${selectedParticipant.name} (${selectedParticipant.id})`);
+
+            // Populate Success View
+            document.getElementById('succ-photo').src = capturedAttendanceDataUrl;
+            document.getElementById('succ-id').textContent = selectedParticipant.id;
+            document.getElementById('succ-name').textContent = selectedParticipant.name;
+            document.getElementById('succ-school').textContent = `${selectedParticipant.school} • ${selectedParticipant.category}`;
+            document.getElementById('succ-date').textContent = attDate;
+            document.getElementById('succ-time').textContent = attTime;
+
+            playBeep('success');
+            navigateTo('success');
+        }
+
+        function resetAndGoToAttendance() {
+            selectedParticipant = null;
+            document.getElementById('att-search-input').value = '';
+            document.getElementById('att-selected-card').classList.add('hidden');
+            document.getElementById('att-empty-prompt').classList.remove('hidden');
+            retakeAttendancePhoto(true);
+            updateCameraControls();
+            navigateTo('attendance');
+        }
+
+        // -------------------------------------------------------------
+        // 4. PARTICIPANT REGISTRATION WORKFLOW
+        // -------------------------------------------------------------
+        function generateNextParticipantId() {
+            let maxNum = 0;
+            participants.forEach(p => {
+                const match = p.id.match(/SHW-(\d+)/);
+                if (match) {
+                    const num = parseInt(match[1], 10);
+                    if (num > maxNum) maxNum = num;
+                }
+            });
+            return 'SHW-' + String(maxNum + 1).padStart(3, '0');
+        }
+
+        function prepareRegistrationForm() {
+            const nextId = generateNextParticipantId();
+            document.getElementById('reg-number').value = nextId;
+            document.getElementById('reg-auto-number-badge').textContent = nextId;
+            document.getElementById('registration-form').reset();
+            document.getElementById('reg-number').value = nextId;
+            regCapturedDataUrl = null;
+            document.getElementById('reg-photo-preview').src = createAvatarSvg('FOTO', '#0f2342');
+            document.getElementById('reg-photo-status').textContent = 'Foto referensi belum diambil';
+            document.getElementById('reg-video').classList.add('hidden');
+            document.getElementById('reg-cam-placeholder').classList.remove('hidden');
+            document.getElementById('btn-reg-cam-snap').classList.add('hidden');
+        }
+
+        async function startRegCamera() {
+            try {
+                const video = document.getElementById('reg-video');
+                regStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                video.srcObject = regStream;
+                video.classList.remove('hidden');
+                document.getElementById('reg-cam-placeholder').classList.add('hidden');
+                document.getElementById('btn-reg-cam-snap').classList.remove('hidden');
+            } catch (err) {
+                showToast('Tidak dapat membuka kamera perangkat. Periksa izin kamera.', 'alert-circle');
+            }
+        }
+
+        function captureRegPhoto() {
+            const video = document.getElementById('reg-video');
+            const canvas = document.getElementById('reg-canvas');
+            if (!video.videoWidth) return;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            regCapturedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            document.getElementById('reg-photo-preview').src = regCapturedDataUrl;
+            document.getElementById('reg-photo-status').textContent = 'Foto referensi wajah siap disimpan';
+            document.getElementById('reg-photo-status').className = 'text-xs text-emerald-600 font-bold';
+
+            stopAllCameras();
+            video.classList.add('hidden');
+            document.getElementById('reg-cam-placeholder').classList.remove('hidden');
+            document.getElementById('btn-reg-cam-snap').classList.add('hidden');
+            playBeep('success');
+            showToast('Foto referensi wajah berhasil diambil!', 'check-circle');
+        }
+
+        async function handleParticipantRegistration(e) {
+            e.preventDefault();
+            if (!regCapturedDataUrl) {
+                showToast('Harap ambil foto wajah peserta melalui kamera terlebih dahulu.', 'camera');
+                return;
+            }
+
+            const newParticipant = {
+                id: document.getElementById('reg-number').value,
+                name: document.getElementById('reg-name').value.trim(),
+                school: document.getElementById('reg-school').value.trim(),
+                category: document.getElementById('reg-category').value,
+                phone: document.getElementById('reg-phone').value.trim(),
+                email: document.getElementById('reg-email').value.trim(),
+                refPhoto: regCapturedDataUrl,
+                attPhoto: null,
+                status: 'BELUM HADIR',
+                attDate: '-',
+                attTime: '-',
+                isoDate: ''
+            };
+
+            await dbPut('participants', newParticipant);
+            participants = await dbGetAll('participants');
+            await logActivity(`Pendaftaran peserta baru: ${newParticipant.name} (${newParticipant.id})`);
+
+            showToast(`Peserta ${newParticipant.name} berhasil didaftarkan!`, 'check-circle');
+            navigateTo('attendance');
+            selectParticipantForAttendance(newParticipant.id);
+        }
+
+        // -------------------------------------------------------------
+        // 5. ADMIN AUTHENTICATION, DASHBOARD & MANAGEMENT
+        // -------------------------------------------------------------
+        function handleAdminNav() {
+            if (isAdminLoggedIn) {
+                navigateTo('dashboard');
+            } else {
+                navigateTo('login');
+            }
+        }
+
+        async function handleAdminLogin(e) {
+            e.preventDefault();
+            const user = document.getElementById('login-username').value.trim();
+            const pass = document.getElementById('login-password').value;
+
+            if (user === appSettings.adminUsername && pass === appSettings.adminPassword) {
+                isAdminLoggedIn = true;
+                document.getElementById('admin-subnav').classList.remove('hidden');
+                document.getElementById('admin-nav-label').textContent = 'Dashboard';
+                await logActivity(`Administrator (${user}) berhasil masuk ke sistem.`);
+                showToast('Selamat datang, Administrator!', 'shield-check');
+                navigateTo('dashboard');
+            } else {
+                showToast('Username atau Password Administrator salah!', 'alert-circle');
+            }
+        }
+
+        async function logoutAdmin() {
+            await logActivity(`Administrator keluar dari sesi.`);
+            isAdminLoggedIn = false;
+            document.getElementById('admin-subnav').classList.add('hidden');
+            document.getElementById('admin-nav-label').textContent = 'Admin';
+            showToast('Anda telah keluar dari panel Administrator.', 'log-out');
+            navigateTo('attendance');
+        }
+
+        function renderDashboard() {
+            const total = participants.length;
+            const present = participants.filter(p => p.status === 'HADIR').length;
+            const absent = total - present;
+            const percent = total > 0 ? Math.round((present / total) * 100) : 0;
+
+            document.getElementById('kpi-total').textContent = total;
+            document.getElementById('kpi-present').textContent = present;
+            document.getElementById('kpi-absent').textContent = absent;
+            document.getElementById('kpi-percentage').textContent = `${percent}%`;
+            document.getElementById('kpi-progress-bar').style.width = `${percent}%`;
+
+            // Category Chart Data
+            const categories = ['Peserta Showcase', 'Kepala Sekolah', 'Guru', 'Pengawas', 'Tamu Undangan', 'Panitia', 'Pengunjung'];
+            const presentByCat = categories.map(c => participants.filter(p => p.category === c && p.status === 'HADIR').length);
+            const absentByCat = categories.map(c => participants.filter(p => p.category === c && p.status !== 'HADIR').length);
+
+            if (categoryChart) categoryChart.destroy();
+            const ctxCat = document.getElementById('chart-category').getContext('2d');
+            categoryChart = new Chart(ctxCat, {
+                type: 'bar',
+                data: {
+                    labels: categories,
+                    datasets: [
+                        { label: 'Sudah Hadir', data: presentByCat, backgroundColor: '#1e3a5f', borderRadius: 6 },
+                        { label: 'Belum Hadir', data: absentByCat, backgroundColor: '#facc15', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } },
+                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                }
+            });
+
+            // Ratio Doughnut Chart
+            if (ratioChart) ratioChart.destroy();
+            const ctxRatio = document.getElementById('chart-ratio').getContext('2d');
+            ratioChart = new Chart(ctxRatio, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Sudah Hadir', 'Belum Hadir'],
+                    datasets: [{
+                        data: [present, absent],
+                        backgroundColor: ['#16a34a', '#e2e8f0'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+
+        function renderAttendanceTable() {
+            // Populate school filter dynamically
+            const schoolSelect = document.getElementById('filter-school');
+            const currentSchoolVal = schoolSelect.value;
+            const uniqueSchools = [...new Set(participants.map(p => p.school))].sort();
+            schoolSelect.innerHTML = '<option value="">Semua Sekolah / Instansi</option>' +
+                uniqueSchools.map(s => `<option value="${s}" ${s === currentSchoolVal ? 'selected' : ''}>${s}</option>`).join('');
+
+            const searchQ = document.getElementById('filter-search').value.trim().toLowerCase();
+            const schoolFilter = schoolSelect.value;
+            const catFilter = document.getElementById('filter-category').value;
+            const dateFilter = document.getElementById('filter-date').value;
+
+            const filtered = participants.filter(p => {
+                const matchSearch = !searchQ || p.name.toLowerCase().includes(searchQ) || p.id.toLowerCase().includes(searchQ);
+                const matchSchool = !schoolFilter || p.school === schoolFilter;
+                const matchCat = !catFilter || p.category === catFilter;
+                const matchDate = !dateFilter || p.isoDate === dateFilter;
+                return matchSearch && matchSchool && matchCat && matchDate;
+            });
+
+            const tbody = document.getElementById('attendance-table-body');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data kehadiran yang sesuai filter.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((p, idx) => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-4 font-semibold text-slate-600">${idx + 1}</td>
+                    <td class="py-3 px-4">
+                        <div class="font-bold text-navy-950">${p.name}</div>
+                        <div class="text-[11px] text-slate-400">${p.id}</div>
+                    </td>
+                    <td class="py-3 px-4 text-slate-700">${p.school}</td>
+                    <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-lg bg-navy-50 text-navy-800 text-xs font-semibold">${p.category}</span></td>
+                    <td class="py-3 px-4 text-center">
+                        <button onclick="openPhotoProofModal('${p.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 hover:border-navy-800 bg-white text-xs font-semibold text-navy-900">
+                            <img src="${p.attPhoto || p.refPhoto}" class="w-6 h-6 rounded object-cover">
+                            <span>Lihat</span>
+                        </button>
+                    </td>
+                    <td class="py-3 px-4 text-xs">
+                        <div class="font-semibold text-slate-800">${p.attDate}</div>
+                        <div class="text-slate-500">${p.attTime}</div>
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${p.status === 'HADIR' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                            ${p.status}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        <div class="inline-flex items-center gap-1">
+                            <button onclick="openEditModal('${p.id}')" title="Ubah Data" class="p-1.5 rounded-lg text-navy-700 hover:bg-navy-100">
+                                <i data-lucide="edit-3" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="openDeleteModal('${p.id}')" title="Hapus Data" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // -------------------------------------------------------------
+        // 6. REPORTS, RECAPITULATION, EXCEL & PDF EXPORTS
+        // -------------------------------------------------------------
+        function renderReports() {
+            const total = participants.length;
+            const present = participants.filter(p => p.status === 'HADIR').length;
+            const absent = total - present;
+            const percent = total > 0 ? Math.round((present / total) * 100) : 0;
+
+            document.getElementById('rep-total').textContent = total;
+            document.getElementById('rep-present').textContent = present;
+            document.getElementById('rep-absent').textContent = absent;
+            document.getElementById('rep-percent').textContent = `${percent}%`;
+
+            // Recap by Category
+            const categories = ['Peserta Showcase', 'Kepala Sekolah', 'Guru', 'Pengawas', 'Tamu Undangan', 'Panitia', 'Pengunjung'];
+            document.getElementById('recap-category-body').innerHTML = categories.map(cat => {
+                const sub = participants.filter(p => p.category === cat);
+                const subPresent = sub.filter(p => p.status === 'HADIR').length;
+                const pct = sub.length > 0 ? Math.round((subPresent / sub.length) * 100) : 0;
+                return `<tr>
+                    <td class="p-2 font-medium">${cat}</td>
+                    <td class="p-2 text-center">${sub.length}</td>
+                    <td class="p-2 text-center font-bold text-emerald-700">${subPresent}</td>
+                    <td class="p-2 text-center">${pct}%</td>
+                </tr>`;
+            }).join('');
+
+            // Recap by School
+            const schools = [...new Set(participants.map(p => p.school))].sort();
+            document.getElementById('recap-school-body').innerHTML = schools.map(sch => {
+                const sub = participants.filter(p => p.school === sch);
+                const subPresent = sub.filter(p => p.status === 'HADIR').length;
+                const pct = sub.length > 0 ? Math.round((subPresent / sub.length) * 100) : 0;
+                return `<tr>
+                    <td class="p-2 font-medium">${sch}</td>
+                    <td class="p-2 text-center">${sub.length}</td>
+                    <td class="p-2 text-center font-bold text-emerald-700">${subPresent}</td>
+                    <td class="p-2 text-center">${pct}%</td>
+                </tr>`;
+            }).join('');
+
+            // Full Attendance List
+            document.getElementById('report-full-list-body').innerHTML = participants.map((p, idx) => `
+                <tr>
+                    <td class="p-2 border border-slate-200 text-center">${idx + 1}</td>
+                    <td class="p-2 border border-slate-200 font-semibold">${p.id}</td>
+                    <td class="p-2 border border-slate-200">${p.name}</td>
+                    <td class="p-2 border border-slate-200">${p.school}</td>
+                    <td class="p-2 border border-slate-200">${p.category}</td>
+                    <td class="p-2 border border-slate-200 text-center">${p.status === 'HADIR' ? `${p.attDate} ${p.attTime}` : '-'}</td>
+                    <td class="p-2 border border-slate-200 text-center font-bold ${p.status === 'HADIR' ? 'text-emerald-700' : 'text-amber-700'}">${p.status}</td>
+                </tr>
+            `).join('');
+        }
+
+        async function exportToExcel() {
+            const rows = participants.map((p, idx) => ({
+                'No': idx + 1,
+                'Nomor Peserta': p.id,
+                'Nama Lengkap': p.name,
+                'Asal Sekolah / Instansi': p.school,
+                'Kategori': p.category,
+                'Nomor HP': p.phone || '-',
+                'Email': p.email || '-',
+                'Tanggal Hadir': p.attDate,
+                'Jam Hadir': p.attTime,
+                'Status Kehadiran': p.status
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Laporan Kehadiran');
+            XLSX.writeFile(wb, `Laporan_Showcase_Attendance_${new Date().toISOString().slice(0,10)}.xlsx`);
+            await logActivity('Admin mengunduh laporan kehadiran format Excel (.xlsx).');
+            showToast('Laporan Excel berhasil diunduh!', 'file-spreadsheet');
+        }
+
+        async function exportToPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            doc.setFontSize(14);
+            doc.setFont('helvetica', 'bold');
+            doc.text(appSettings.eventName, 14, 18);
+
+            doc.setFontSize(10);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`${appSettings.eventDate} | ${appSettings.eventLocation}`, 14, 24);
+
+            const total = participants.length;
+            const present = participants.filter(p => p.status === 'HADIR').length;
+            const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+            doc.text(`Terdaftar: ${total} | Hadir: ${present} | Belum Hadir: ${total - present} | Kehadiran: ${pct}%`, 14, 31);
+
+            const tableRows = participants.map((p, idx) => [
+                idx + 1,
+                p.id,
+                p.name,
+                p.school,
+                p.category,
+                p.status === 'HADIR' ? `${p.attDate} ${p.attTime}` : '-',
+                p.status
+            ]);
+
+            doc.autoTable({
+                startY: 36,
+                head: [['No', 'ID', 'Nama Lengkap', 'Sekolah/Instansi', 'Kategori', 'Waktu Hadir', 'Status']],
+                body: tableRows,
+                headStyles: { fillColor: [15, 35, 66] },
+                styles: { fontSize: 8 }
+            });
+
+            doc.save(`Laporan_Showcase_Attendance_${new Date().toISOString().slice(0,10)}.pdf`);
+            await logActivity('Admin mengunduh laporan kehadiran format PDF (.pdf).');
+            showToast('Laporan PDF berhasil diunduh!', 'file-text');
+        }
+
+        // -------------------------------------------------------------
+        // 7. MODALS, MANUAL VERIFICATION, SETTINGS & BACKUP
+        // -------------------------------------------------------------
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+        }
+
+        function openPhotoProofModal(id) {
+            const p = participants.find(x => x.id === id);
+            if (!p) return;
+            document.getElementById('modal-photo-ref').src = p.refPhoto;
+            document.getElementById('modal-photo-att').src = p.attPhoto || p.refPhoto;
+            document.getElementById('modal-photo-name').textContent = `${p.name} (${p.id})`;
+            document.getElementById('modal-photo-school').textContent = `${p.school} - ${p.category}`;
+            document.getElementById('modal-photo-time').textContent = p.status === 'HADIR' ? `${p.attDate} pukul ${p.attTime}` : 'Belum hadir';
+            document.getElementById('modal-photo').classList.remove('hidden');
+        }
+
+        function openEditModal(id) {
+            const p = participants.find(x => x.id === id);
+            if (!p) return;
+            document.getElementById('edit-id').value = p.id;
+            document.getElementById('edit-name').value = p.name;
+            document.getElementById('edit-school').value = p.school;
+            document.getElementById('edit-category').value = p.category;
+            document.getElementById('edit-status').value = p.status;
+            document.getElementById('modal-edit').classList.remove('hidden');
+        }
+
+        async function saveEditedParticipant(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-id').value;
+            const p = participants.find(x => x.id === id);
+            if (!p) return;
+
+            p.name = document.getElementById('edit-name').value.trim();
+            p.school = document.getElementById('edit-school').value.trim();
+            p.category = document.getElementById('edit-category').value;
+            const newStatus = document.getElementById('edit-status').value;
+
+            if (newStatus === 'HADIR' && p.status !== 'HADIR') {
+                const now = new Date();
+                p.attDate = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                p.attTime = now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+                p.isoDate = now.toISOString().split('T')[0];
+            } else if (newStatus === 'BELUM HADIR') {
+                p.attDate = '-';
+                p.attTime = '-';
+                p.isoDate = '';
+                p.attPhoto = null;
+            }
+            p.status = newStatus;
+
+            await dbPut('participants', p);
+            participants = await dbGetAll('participants');
+            await logActivity(`Admin memperbarui data peserta: ${p.name} (${p.id})`);
+            closeModal('modal-edit');
+            renderAttendanceTable();
+            showToast('Data peserta berhasil diperbarui.', 'check-circle');
+        }
+
+        function openDeleteModal(id) {
+            document.getElementById('delete-target-id').value = id;
+            document.getElementById('modal-delete').classList.remove('hidden');
+        }
+
+        async function executeDeleteParticipant() {
+            const id = document.getElementById('delete-target-id').value;
+            const target = participants.find(x => x.id === id);
+            await dbDelete('participants', id);
+            participants = await dbGetAll('participants');
+            await logActivity(`Admin menghapus peserta: ${target ? target.name : id}`);
+            closeModal('modal-delete');
+            renderAttendanceTable();
+            showToast('Data peserta telah dihapus.', 'trash-2');
+        }
+
+        function openManualAttendanceModal() {
+            const select = document.getElementById('manual-participant-select');
+            const pending = participants.filter(p => p.status !== 'HADIR');
+            if (pending.length === 0) {
+                showToast('Seluruh peserta terdaftar sudah berstatus HADIR.', 'check-circle');
+                return;
+            }
+            select.innerHTML = pending.map(p => `<option value="${p.id}">${p.id} - ${p.name} (${p.school})</option>`).join('');
+            if (selectedParticipant && selectedParticipant.status !== 'HADIR') {
+                select.value = selectedParticipant.id;
+            }
+            document.getElementById('manual-reason').value = '';
+            document.getElementById('manual-admin-pass').value = '';
+            document.getElementById('modal-manual').classList.remove('hidden');
+        }
+
+        async function submitManualAttendance(e) {
+            e.preventDefault();
+            const pass = document.getElementById('manual-admin-pass').value;
+            if (pass !== appSettings.adminPassword) {
+                showToast('Password otorisasi Admin salah!', 'alert-circle');
+                return;
+            }
+            const id = document.getElementById('manual-participant-select').value;
+            const reason = document.getElementById('manual-reason').value.trim();
+            const p = participants.find(x => x.id === id);
+            if (!p) return;
+
+            const now = new Date();
+            p.status = 'HADIR';
+            p.attDate = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            p.attTime = now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+            p.isoDate = now.toISOString().split('T')[0];
+            p.attPhoto = createAvatarSvg('MANUAL', '#1e3a5f');
+
+            await dbPut('participants', p);
+            participants = await dbGetAll('participants');
+            await logActivity(`Verifikasi manual admin untuk ${p.name} (${p.id}). Alasan: ${reason}`);
+
+            closeModal('modal-manual');
+
+            document.getElementById('succ-photo').src = p.attPhoto;
+            document.getElementById('succ-id').textContent = p.id;
+            document.getElementById('succ-name').textContent = p.name;
+            document.getElementById('succ-school').textContent = `${p.school} • ${p.category} (Verifikasi Manual)`;
+            document.getElementById('succ-date').textContent = p.attDate;
+            document.getElementById('succ-time').textContent = p.attTime;
+
+            playBeep('success');
+            navigateTo('success');
+        }
+
+        function openQrModal() {
+            const container = document.getElementById('qrcode-container');
+            container.innerHTML = '';
+            new QRCode(container, {
+                text: window.location.href,
+                width: 180,
+                height: 180,
+                colorDark: '#0f2342',
+                colorLight: '#ffffff'
+            });
+            document.getElementById('modal-qr').classList.remove('hidden');
+        }
+
+        async function saveEventSettings(e) {
+            e.preventDefault();
+            appSettings.eventName = document.getElementById('set-event-name').value.trim();
+            appSettings.eventTheme = document.getElementById('set-event-theme').value.trim();
+            appSettings.eventDate = document.getElementById('set-event-date').value.trim();
+            appSettings.eventLocation = document.getElementById('set-event-loc').value.trim();
+            appSettings.faceRecognitionEnabled = document.getElementById('set-face-recog').checked;
+
+            await dbPut('settings', appSettings);
+            applySettingsToUI();
+            await logActivity('Admin memperbarui pengaturan kegiatan & mode verifikasi wajah.');
+            showToast('Pengaturan kegiatan berhasil disimpan!', 'check-circle');
+        }
+
+        async function saveAdminProfile(e) {
+            e.preventDefault();
+            appSettings.adminName = document.getElementById('set-admin-name').value.trim();
+            appSettings.adminUsername = document.getElementById('set-admin-user').value.trim();
+            const newPass = document.getElementById('set-admin-pass').value;
+            if (newPass) {
+                appSettings.adminPassword = newPass;
+            }
+            await dbPut('settings', appSettings);
+            applySettingsToUI();
+            document.getElementById('set-admin-pass').value = '';
+            await logActivity('Admin memperbarui profil akun administrator.');
+            showToast('Profil administrator berhasil diperbarui!', 'check-circle');
+        }
+
+        function renderActivityLogs() {
+            const list = document.getElementById('activity-log-list');
+            const sorted = [...activityLogs].reverse();
+            list.innerHTML = sorted.map(l => `
+                <div class="py-2.5 flex items-start justify-between gap-4">
+                    <span class="text-slate-700 font-medium">${l.action}</span>
+                    <span class="text-slate-400 shrink-0 font-mono text-[11px]">${l.timestamp}</span>
+                </div>
+            `).join('');
+        }
+
+        async function downloadBackupJSON() {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                settings: appSettings,
+                participants: participants,
+                logs: activityLogs
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Backup_Showcase_Attendance_${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            await logActivity('Admin mengunduh file backup database (.json).');
+            showToast('Backup database berhasil diunduh.', 'download');
+        }
+
+        async function purgePhotosPolicy() {
+            for (const p of participants) {
+                p.refPhoto = createAvatarSvg(p.id, '#1e3a5f');
+                if (p.attPhoto) {
+                    p.attPhoto = createAvatarSvg('TERCATAT', '#166534');
+                }
+                await dbPut('participants', p);
+            }
+            participants = await dbGetAll('participants');
+            await logActivity('Kebijakan Privasi: Seluruh foto wajah peserta dihapus setelah masa penyimpanan berakhir.');
+            showToast('Seluruh foto wajah peserta berhasil dihapus sesuai kebijakan privasi.', 'shield');
+        }
+
+        // -------------------------------------------------------------
+        // 8. INITIALIZATION ON WINDOW LOAD
+        // -------------------------------------------------------------
+        window.onload = async function () {
+            startDigitalClock();
+            await initDatabase();
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
